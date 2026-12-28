@@ -1,5 +1,7 @@
 #include <arpa/inet.h>
+#include <errno.h>
 #include <netinet/in.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/socket.h>
@@ -15,13 +17,41 @@ int main(int argc, char *argv[]) {
   // argv : contains the arguments as strings
 
   if (argc != 4) {
-    printf("Usage: ./pscan <IP> <START_PORT> <END_PORT>\n");
+    fprintf(stderr, "Usage: ./pscan <IP> <START_PORT> <END_PORT>\n");
     return 1;
   }
 
+  char *end;
   char *ip = argv[1];
-  int start_port = atoi(argv[2]);
-  int end_port = atoi(argv[3]);
+
+  // Convert starting port
+  errno = 0;
+  long start = strtol(argv[2], &end, 10);
+
+  if (errno == ERANGE || end == argv[2] || *end != '\0') {
+    fprintf(stderr, "Invalid starting port\n");
+    return 1;
+  }
+
+  // Convert ending port
+  errno = 0;
+  long finish = strtol(argv[3], &end, 10);
+
+  if (errno == ERANGE || end == argv[3] || *end != '\0') {
+    fprintf(stderr, "Invalid ending port\n");
+    return 1;
+  }
+
+  // Validate port range
+  if (start < 1 || start > 65535 || finish < 1 || finish > 65535 ||
+      start > finish) {
+    fprintf(stderr, "Port range must be between 1 and 65535, with START_PORT "
+                    "<= END_PORT\n");
+    return 1;
+  }
+
+  int start_port = (int)start;
+  int end_port = (int)finish;
 
   // describe the server address
   struct sockaddr_in server = {0};
@@ -33,6 +63,7 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
+  // scan ports
   for (int port = start_port; port <= end_port; port++) {
 
     // create TCP socket
@@ -43,18 +74,23 @@ int main(int argc, char *argv[]) {
       return 1;
     }
 
-    server.sin_port = htons(port);
+    server.sin_port = htons((uint16_t)port);
 
     // Establish the TCP connection
     int result = connect(fd, (struct sockaddr *)&server, sizeof(server));
 
     if (result == 0) {
       printf("Port %d: OPEN\n", port);
+    } else if (errno == ECONNREFUSED) {
+      printf("Port %d: CLOSED\n", port);
+    } else if (errno == ETIMEDOUT) {
+      printf("Port %d: TIMEOUT\n", port);
+    } else {
+      printf("Port %d: ERROR (%d)\n", port, errno);
     }
 
     // Release the socket.
     close(fd);
   }
-
   return 0;
 }
