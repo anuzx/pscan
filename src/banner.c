@@ -88,3 +88,56 @@ void grab_http_banner(int fd) {
     printf("HTTP response:\n%s\n", response);
   }
 }
+
+// grabbing ssh banner
+void grab_ssh_banner(int fd) {
+  char response[1024];
+  size_t received = 0;
+
+  // Wait for the SSH server to send its identification string.
+  while (received < sizeof(response) - 1) {
+    struct pollfd pfd = {.fd = fd, .events = POLLIN};
+
+    int ready = poll(&pfd, 1, 2000);
+
+    if (ready == 0) {
+      printf("SSH banner timed out\n");
+      break;
+    }
+
+    if (ready == -1) {
+      if (errno == EINTR) {
+        continue;
+      }
+
+      perror("poll");
+      break;
+    }
+
+    ssize_t n =
+        recv(fd, response + received, sizeof(response) - 1 - received, 0);
+
+    if (n > 0) {
+      received += (size_t)n;
+      response[received] = '\0';
+
+      // Stop once we have received the SSH identification line.
+      if (strchr(response, '\n') != NULL) {
+        break;
+      }
+    } else if (n == 0) {
+      break;
+    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      continue;
+    } else {
+      perror("recv");
+      break;
+    }
+  }
+
+  if (received > 0) {
+    response[received] = '\0';
+
+    printf("SSH banner: %s\n", response);
+  }
+}

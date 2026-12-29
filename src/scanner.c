@@ -1,5 +1,5 @@
-#include "banner.h"
 #include "scanner.h"
+#include "banner.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -63,8 +63,12 @@ int scan_ports(const char *ip, int start_port, int end_port) {
       if (result == 0) {
         printf("Port %d: OPEN\n", port);
 
-        // Try HTTP banner grabbing on this connected socket.
-        grab_http_banner(fd);
+        if (port == 22) {
+          grab_ssh_banner(fd);
+        } else if (port == 80 || port == 8080) {
+          // Try HTTP banner grabbing on this connected socket.
+          grab_http_banner(fd);
+        }
 
         close(fd);
       } else if (errno == EINPROGRESS) {
@@ -138,8 +142,12 @@ int scan_ports(const char *ip, int start_port, int end_port) {
         } else if (socket_error == 0) {
           printf("Port %d: OPEN\n", ports[i]);
 
-          // Try HTTP banner grabbing on this connected socket.
-          grab_http_banner(fds[i].fd);
+          if (ports[i] == 22) {
+            grab_ssh_banner(fds[i].fd);
+          } else if (ports[i] == 80 || ports[i] == 8080) {
+            // Try HTTP banner grabbing on this connected socket.
+            grab_http_banner(fds[i].fd);
+          }
 
         } else if (socket_error == ECONNREFUSED) {
           printf("Port %d: CLOSED\n", ports[i]);
